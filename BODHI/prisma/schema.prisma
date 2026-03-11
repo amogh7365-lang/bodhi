@@ -1,0 +1,319 @@
+// ═══════════════════════════════════════════
+// BODHI — COMPLETE DATABASE SCHEMA
+// ═══════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USERS ───────────────────────────────────
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String?
+  firstName     String
+  lastName      String
+  role          String    @default("SEEKER")
+  avatarUrl     String?
+  phone         String?
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  plan          String    @default("FREE")
+  planExpiresAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  bookings        Booking[]
+  savedInsights   SavedInsight[]
+  chatSessions    ChatSession[]
+  simulations     Simulation[]
+  diagnoses       Diagnosis[]
+  notifications   Notification[]
+  expertProfile   ExpertProfile?
+  waitlist        WaitlistEntry[]
+  payments        Payment[]
+
+  @@map("users")
+}
+
+// enum UserRole {
+//   SEEKER
+//   EXPERT
+//   ADMIN
+// }
+
+// enum PlanType {
+//   FREE
+//   SCHOLAR
+//   FOUNDER
+//   BUILDER
+//   SCALE
+//   ENTERPRISE
+// }
+
+// ─── EXPERT PROFILES ──────────────────────────
+model ExpertProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title           String
+  bio             String
+  yearsExperience Int
+  industries      String   // comma-separated list
+  specializations String   // comma-separated list
+  linkedinUrl     String?
+  isVerified      Boolean  @default(false)
+  isActive        Boolean  @default(true)
+
+  rate10min       Int      @default(49900)
+  rate30min       Int      @default(129900)
+  rate60min       Int      @default(229900)
+
+  totalSessions   Int      @default(0)
+  crisesSolved    Int      @default(0)
+  avgRating       Float    @default(0)
+  totalReviews    Int      @default(0)
+
+  hasTwin         Boolean  @default(false)
+  twinSystemPrompt String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  bookings        Booking[]
+  insights        Insight[]
+  availability    Availability[]
+  reviews         Review[]
+
+  @@map("expert_profiles")
+}
+
+// ─── AVAILABILITY ─────────────────────────────
+model Availability {
+  id        String        @id @default(uuid())
+  expertId  String
+  expert    ExpertProfile @relation(fields: [expertId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  timezone  String        @default("Asia/Kolkata")
+
+  @@map("availability")
+}
+
+// ─── BOOKINGS ─────────────────────────────────
+model Booking {
+  id                 String        @id @default(uuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id])
+  expertId           String
+  expert             ExpertProfile @relation(fields: [expertId], references: [id])
+
+  duration           Int
+  scheduledAt        DateTime
+  status             String @default("PENDING")
+  problemDescription String?
+  meetingLink        String?
+
+  amountPaise        Int
+  currency           String        @default("INR")
+  paymentStatus      String @default("PENDING")
+
+  recordingUrl       String?
+  transcriptUrl      String?
+  transcript         String?       // Actual text transcript for AI training
+  extractedInsights  String?
+  knowledgeExtracted Boolean       @default(false)
+  isOvertime         Boolean       @default(false)
+  overtimeAmountPaise Int          @default(0)
+
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  review             Review?
+  payment            Payment?
+
+  @@map("bookings")
+}
+
+// enum BookingStatus {
+//   PENDING
+//   CONFIRMED
+//   IN_PROGRESS
+//   COMPLETED
+//   CANCELLED
+//   REFUNDED
+// }
+
+// enum PaymentStatus {
+//   PENDING
+//   PAID
+//   FAILED
+//   REFUNDED
+// }
+
+// ─── PAYMENTS ────────────────────────────────
+model Payment {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  bookingId       String?       @unique
+  booking         Booking?      @relation(fields: [bookingId], references: [id])
+
+  gateway         String        // "razorpay" | "stripe"
+  gatewayOrderId  String?
+  gatewayPaymentId String?
+  gatewaySignature String?
+
+  amountPaise     Int
+  currency        String        @default("INR")
+  status          String @default("PENDING")
+  errorMessage    String?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+// ─── REVIEWS ──────────────────────────────────
+model Review {
+  id        String        @id @default(uuid())
+  bookingId String        @unique
+  booking   Booking       @relation(fields: [bookingId], references: [id])
+  expertId  String
+  expert    ExpertProfile @relation(fields: [expertId], references: [id])
+  userId    String
+  rating    Int
+  comment   String?
+  createdAt DateTime      @default(now())
+
+  @@map("reviews")
+}
+
+// ─── INSIGHTS / WISDOM BANK ───────────────────
+model Insight {
+  id         String        @id @default(uuid())
+  expertId   String?
+  expert     ExpertProfile? @relation(fields: [expertId], references: [id])
+
+  type       String
+  title      String
+  excerpt    String
+  content    String
+  category   String
+  industry   String
+  tags       String   // comma-separated list
+
+  viewCount  Int           @default(0)
+  saveCount  Int           @default(0)
+  isPublic   Boolean       @default(true)
+  isFeatured Boolean       @default(false)
+
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  savedBy    SavedInsight[]
+
+  @@map("insights")
+}
+
+// enum InsightType {
+//   CASE_STUDY
+//   FRAMEWORK
+//   PLAYBOOK
+//   DECISION_TREE
+//   LESSON
+//   INSIGHT
+// }
+
+model SavedInsight {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  insightId String
+  insight   Insight  @relation(fields: [insightId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, insightId])
+  @@map("saved_insights")
+}
+
+// ─── AI CHAT SESSIONS ─────────────────────────
+model ChatSession {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic     String?
+  messages  String     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("chat_sessions")
+}
+
+// ─── AI SIMULATIONS ───────────────────────────
+model Simulation {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  decisionType String
+  industry     String
+  stage        String
+  riskAppetite String
+  decision     String
+  result       String
+  createdAt    DateTime @default(now())
+
+  @@map("simulations")
+}
+
+// ─── AI DIAGNOSES ─────────────────────────────
+model Diagnosis {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   String
+  industry  String
+  stage     String
+  urgency   String
+  result    String
+  createdAt DateTime @default(now())
+
+  @@map("diagnoses")
+}
+
+// ─── NOTIFICATIONS ────────────────────────────
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  data      String?
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+// ─── WAITLIST ─────────────────────────────────
+model WaitlistEntry {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  email     String
+  name      String
+  feature   String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@map("waitlist_entries")
+}
